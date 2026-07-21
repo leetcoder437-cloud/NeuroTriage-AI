@@ -8,7 +8,8 @@ import FastTestScreen from "./components/FastTestScreen";
 import DynamicSurveyScreen from "./components/DynamicSurveyScreen";
 import AnalysisScreen from "./components/AnalysisScreen";
 import ResultScreen from "./components/ResultScreen";
-import { Activity } from "lucide-react";
+import AIChatDrawer from "./components/AIChatDrawer";
+import { Activity, Bot, Sparkles } from "lucide-react";
 
 type ScreenState = "start" | "protocol_select" | "sepsis_gate" | "quick_input" | "fast_test" | "dynamic_survey" | "analysis" | "result";
 
@@ -16,6 +17,7 @@ export default function App() {
   // Navigation & workflow states
   const [currentScreen, setCurrentScreen] = useState<ScreenState>("start");
   const [history, setHistory] = useState<CaseHistoryItem[]>([]);
+  const [isChatOpen, setIsChatOpen] = useState(false);
   
   // Patient and test progress states
   const [patient, setPatient] = useState<PatientData>({
@@ -136,6 +138,7 @@ export default function App() {
   const handleQuickInputSubmit = async (data: PatientData) => {
     setPatient(data);
     if (data.protocol === "sepsis") {
+      setResult(null);
       setCurrentScreen("analysis");
       await triggerResultCalculations(data, {
         face_asymmetry: null,
@@ -164,6 +167,7 @@ export default function App() {
     
     if (isFastPositive) {
       // Skips dynamic survey, directly calculates score and gets AI explanation
+      setResult(null);
       setCurrentScreen("analysis");
       await triggerResultCalculations(patient, fastData, {
         sudden_onset: null,
@@ -184,6 +188,7 @@ export default function App() {
 
   const handleDynamicSurveyFinish = async (surveyAnswers: DynamicAnswers) => {
     setDynamicAnswers(surveyAnswers);
+    setResult(null);
     setCurrentScreen("analysis");
     await triggerResultCalculations(patient, fast, surveyAnswers);
   };
@@ -384,6 +389,7 @@ export default function App() {
     setPatient(demoPatient);
     setFast(demoFast);
     setDynamicAnswers(demoDynamic);
+    setResult(null);
     setCurrentScreen("analysis");
     await triggerResultCalculations(demoPatient, demoFast, demoDynamic);
   };
@@ -475,8 +481,9 @@ export default function App() {
 
         {currentScreen === "analysis" && (
           <AnalysisScreen
-            score={fast.face_asymmetry || fast.arm_weakness || fast.speech_slurred ? 16 : 4}
-            reasonsCount={3}
+            score={result ? result.score : (fast.face_asymmetry || fast.arm_weakness || fast.speech_slurred ? 16 : null)}
+            reasonsCount={result ? (Array.isArray(result.explanation_bullets) ? result.explanation_bullets.length : Array.isArray(result.reasons) ? result.reasons.length : 0) : 3}
+            isReady={result !== null}
             onFinished={() => setCurrentScreen("result")}
           />
         )}
@@ -489,6 +496,34 @@ export default function App() {
           />
         )}
       </div>
+
+      {/* Floating AI Companion Button */}
+      <div className="fixed bottom-6 right-6 z-30">
+        <button
+          id="btn-open-ai-chat"
+          onClick={() => setIsChatOpen(true)}
+          className="flex items-center gap-2 px-4.5 py-3.5 bg-zinc-950 text-white rounded-full shadow-2xl hover:bg-zinc-800 active:bg-black transition-all duration-300 transform hover:scale-105 border border-zinc-800 group cursor-pointer"
+        >
+          <div className="relative">
+            <Bot className="w-5 h-5 text-emerald-400 group-hover:rotate-12 transition-transform duration-300" />
+            <span className="absolute -top-1 -right-1 flex h-2 w-2">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+            </span>
+          </div>
+          <span className="text-xs font-semibold tracking-tight">ИИ Ассистент</span>
+        </button>
+      </div>
+
+      {/* Slide-out AI Clinical Companion Chat */}
+      <AIChatDrawer
+        patient={patient}
+        fast={fast}
+        dynamicAnswers={dynamicAnswers}
+        result={result}
+        isOpen={isChatOpen}
+        onClose={() => setIsChatOpen(false)}
+      />
 
     </div>
   );

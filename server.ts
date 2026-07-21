@@ -271,7 +271,7 @@ ${remainingList}
 Пожалуйста, выбери следующий вопрос по индексу, наиболее ценный клинически в данной ситуации, или прими решение остановиться (stop: true), если диагноз риска ясен.`;
 
       const response = await ai.models.generateContent({
-        model: "gemini-3.5-flash",
+        model: "gemini-2.5-flash",
         contents: userPrompt,
         config: {
           systemInstruction,
@@ -345,7 +345,7 @@ ${reasons.map((r: string) => `- ${r}`).join("\n")}
 Пожалуйста, сгенерируй клиническое резюме и буллеты.`;
 
       const response = await ai.models.generateContent({
-        model: "gemini-3.5-flash",
+        model: "gemini-2.5-flash",
         contents: userPrompt,
         config: {
           systemInstruction,
@@ -381,6 +381,114 @@ ${reasons.map((r: string) => `- ${r}`).join("\n")}
         title: `Скрининг завершен. Набрано ${score} баллов.`,
         bullets: reasons.map((r: string) => `Выявлено: ${r}`)
       });
+    }
+  });
+
+  // API 4: Clinical Paramedic AI Chat Companion
+  app.post("/api/chat", async (req, res) => {
+    try {
+      const { messages = [], patient = null, fast = null, dynamic_answers = null, result = null } = req.body;
+
+      if (!ai) {
+        return res.json({
+          text: "ИИ-ассистент временно недоступен: отсутствует API-ключ в настройках сервера."
+        });
+      }
+
+      if (messages.length === 0) {
+        return res.json({ text: "Привет! Я ваш клинический помощник NeuroTriage. Чем могу помочь вам сегодня?" });
+      }
+
+      // Build context of the patient if present
+      let patientContext = "Текущий пациент не указан.";
+      if (patient) {
+        const complaintsStr = (patient.complaints || []).join(", ");
+        patientContext = `Данные текущего скрининга:
+- Протокол: ${patient.protocol === "sepsis" ? "Сепсис (qSOFA)" : "Атипичный инсульт (PCS-SCORE)"}
+- Возраст: ${patient.age} л., Пол: ${patient.sex}
+- Основные жалобы: ${complaintsStr || "не указаны"}
+- Систолическое АД: ${patient.bp_systolic} мм рт. ст., ЧСС: ${patient.pulse} уд/мин
+- Сатурация (SpO2): ${patient.spo2}%, Глюкоза: ${patient.glucose !== null ? patient.glucose + " ммоль/л" : "не измерялась"}`;
+
+        if (patient.protocol === "sepsis") {
+          patientContext += `\n- Частота дыхания (ЧДД): ${patient.respiratory_rate}/мин
+- Сознание изменено: ${patient.altered_mental_status ? "Да" : "Нет"}`;
+          if (patient.suspected_infection_reasons && patient.suspected_infection_reasons.length > 0) {
+            patientContext += `\n- Подозрение на очаг инфекции: ${patient.suspected_infection_reasons.join(", ")}`;
+          }
+        } else {
+          // Stroke details
+          if (fast) {
+            const face = fast.face_asymmetry === true ? "Да" : fast.face_asymmetry === false ? "Нет" : "Не оценивалось";
+            const arm = fast.arm_weakness === true ? "Да" : fast.arm_weakness === false ? "Нет" : "Не оценивалось";
+            const speech = fast.speech_slurred === true ? "Да" : fast.speech_slurred === false ? "Нет" : "Не оценивалось";
+            patientContext += `\n\nРезультаты FAST-теста (классический инсульт):
+- Асимметрия лица: ${face}
+- Слабость в руке: ${arm}
+- Нарушение речи: ${speech}`;
+          }
+
+          if (dynamic_answers) {
+            const answeredKeys = Object.keys(dynamic_answers).filter(k => dynamic_answers[k] !== null && dynamic_answers[k] !== undefined);
+            if (answeredKeys.length > 0) {
+              patientContext += `\n\nРезультаты опроса задней циркуляции (атипичный инсульт):`;
+              QUESTIONS_POOL.forEach(q => {
+                const val = dynamic_answers[q.key];
+                if (val !== undefined && val !== null) {
+                  patientContext += `\n- ${q.text} Ответ: ${val ? "Да" : "Нет"}`;
+                }
+              });
+            }
+          }
+        }
+
+        if (result) {
+          patientContext += `\n\nИтоговый результат расчета:
+- Клинический балл: ${result.score}
+- Категория риска: ${result.category}
+- Сработавшие факторы риска: ${result.reasons && result.reasons.length > 0 ? result.reasons.join(", ") : "Нет"}`;
+        }
+      }
+
+      const systemInstruction = `Ты — высококвалифицированный ИИ-консультант для фельдшера скорой помощи у постели больного. 
+Ты помогаешь фельдшеру прямо во время вызова быстро сориентироваться в симптомах, оценить риски атипичного инсульта (PCS-SCORE), сепсиса (qSOFA), классического инсульта (FAST) или других критических состояний.
+
+Твои ответы должны быть:
+1. КРАТКИМИ, ЧЁТКИМИ И СТРУКТУРИРОВАННЫМИ. У фельдшера мало времени — используй списки, пиши по делу.
+2. НА РУССКОМ ЯЗЫКЕ.
+3. КЛИНИЧЕСКИ ОСТОРОЖНЫМИ. Ты не ставишь финальный диагноз, но помогаешь оценить угрозы, спланировать дифференциальную диагностику и тактику ведения/госпитализации.
+4. ПРАКТИЧЕСКИМИ. Давай четкие клинические ориентиры, подсказывай, на что обратить внимание (например, «проверьте нистагм», «оцените ЧДД», «контролируйте гемодинамику»).
+
+Вот данные о текущем пациенте, которого сейчас ведет фельдшер (если применимо). Используй их, если фельдшер спрашивает совета по текущему случаю:
+---
+${patientContext}
+---`;
+
+      // Format messages into Gemini format
+      // Gemini's multi-turn contents must always start with a user message (role: 'user')
+      const firstUserIdx = messages.findIndex((m: any) => m.sender === "user");
+      const filteredMessages = firstUserIdx !== -1 ? messages.slice(firstUserIdx) : [];
+
+      const mappedContents = filteredMessages.map((m: any) => ({
+        role: m.sender === "user" ? "user" : "model",
+        parts: [{ text: m.text }]
+      }));
+
+      const response = await ai.models.generateContent({
+        model: "gemini-2.5-flash",
+        contents: mappedContents,
+        config: {
+          systemInstruction,
+          temperature: 0.7,
+        }
+      });
+
+      const responseText = response.text || "Извините, не удалось получить ответ от модели.";
+      res.json({ text: responseText });
+
+    } catch (err: any) {
+      console.error("Error in chat API:", err);
+      res.status(500).json({ error: err.message || "Внутренняя ошибка сервера при генерации ответа." });
     }
   });
 

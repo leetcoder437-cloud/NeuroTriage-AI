@@ -3,20 +3,29 @@ import { motion } from "motion/react";
 import { Activity, Cpu } from "lucide-react";
 
 interface AnalysisScreenProps {
-  score: number;
+  score: number | null;
   reasonsCount: number;
+  isReady: boolean;
   onFinished: () => void;
 }
 
-export default function AnalysisScreen({ score, reasonsCount, onFinished }: AnalysisScreenProps) {
+export default function AnalysisScreen({ score, reasonsCount, isReady, onFinished }: AnalysisScreenProps) {
+  const [isTimerDone, setIsTimerDone] = React.useState(false);
+
   useEffect(() => {
     // Artificial wait of 1.8 seconds to allow the thinking animation to settle and feel authentic
     const timer = setTimeout(() => {
-      onFinished();
+      setIsTimerDone(true);
     }, 1800);
 
     return () => clearTimeout(timer);
-  }, [onFinished]);
+  }, []);
+
+  useEffect(() => {
+    if (isTimerDone && isReady) {
+      onFinished();
+    }
+  }, [isTimerDone, isReady, onFinished]);
 
   return (
     <div className="flex flex-col flex-1 max-w-md mx-auto w-full justify-center items-center py-12 px-6 min-h-[calc(100vh-1rem)] select-none">
@@ -83,7 +92,7 @@ export default function AnalysisScreen({ score, reasonsCount, onFinished }: Anal
         <div className="pt-2">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-zinc-100 text-zinc-500 rounded-full border border-zinc-200 font-mono text-[9px] font-bold">
             <Activity className="w-3 h-3 text-zinc-800" />
-            <span>БАЛЛЫ: {score}</span>
+            <span>БАЛЛЫ: {score !== null ? score : "РАСЧЁТ..."}</span>
             <span className="text-zinc-300">|</span>
             <span>КРИТЕРИИ: {reasonsCount}</span>
           </div>

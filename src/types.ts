@@ -50,6 +50,13 @@ export interface CaseHistoryItem {
   result: CaseResult;
 }
 
+export interface ChatMessage {
+  id: string;
+  sender: "user" | "assistant";
+  text: string;
+  timestamp: string;
+}
+
 export interface QuestionPoolItem {
   id: number;
   key: keyof DynamicAnswers;

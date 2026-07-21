@@ -1,6 +1,6 @@
 {
   "name": "NeuroTriage AI",
   "description": "Decision support system for rapid atypical stroke risk assessment in prehospital settings",
-  "requestFramePermissions": [],
+  "requestFramePermissions": ["microphone"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

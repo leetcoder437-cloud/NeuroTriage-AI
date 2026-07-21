@@ -145,7 +145,7 @@ export default function ResultScreen({ patient, result, onReset }: ResultScreenP
           </h4>
           
           <ul className="space-y-2">
-            {(result.explanation_bullets || result.reasons).map((reason, index) => (
+            {(Array.isArray(result.explanation_bullets) ? result.explanation_bullets : Array.isArray(result.reasons) ? result.reasons : []).map((reason, index) => (
               <li 
                 key={index}
                 className="text-zinc-700 text-xs flex items-start gap-2 bg-zinc-50 p-2.5 rounded-lg border border-zinc-150"
@@ -154,7 +154,7 @@ export default function ResultScreen({ patient, result, onReset }: ResultScreenP
                 <span className="leading-normal font-medium">{reason}</span>
               </li>
             ))}
-            {(result.explanation_bullets || result.reasons).length === 0 && (
+            {(!Array.isArray(result.explanation_bullets) && (!Array.isArray(result.reasons) || result.reasons.length === 0)) && (
               <li className="text-zinc-400 text-xs italic">Нет подтвержденных факторов риска.</li>
             )}
           </ul>
